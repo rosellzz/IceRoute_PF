@@ -3,7 +3,11 @@ require('dotenv').config();
 const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
 (async () => {
-  const db = await mysql.createConnection({ host: process.env.DB_HOST, user: process.env.DB_USER, password: process.env.DB_PASS, database: process.env.DB_NAME });
+    const db = await mysql.createConnection({
+    host: process.env.DB_HOST, port: process.env.DB_PORT || 3306,
+    user: process.env.DB_USER, password: process.env.DB_PASS, database: process.env.DB_NAME,
+    ssl: process.env.DB_SSL === 'true' ? { minVersion: 'TLSv1.2', rejectUnauthorized: true } : undefined,
+  });
   const h = await bcrypt.hash('Hielo2026!', 10);
   const usuarios = [
     ['Administrador La Nevada', 'admin@iceroute.com', '900000001', 'admin'],
