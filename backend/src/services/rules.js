@@ -1,0 +1,44 @@
+function isValidDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(value + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+function isValidBlock(value, blocks) {
+  return typeof value === 'string' && Array.isArray(blocks) && blocks.includes(value);
+}
+
+function haversineKm(a, b) {
+  if (!a || !b || !Number.isFinite(Number(a.lat)) || !Number.isFinite(Number(a.lng)) || !Number.isFinite(Number(b.lat)) || !Number.isFinite(Number(b.lng))) return null;
+  const rad = (x) => x * Math.PI / 180;
+  const dLat = rad(Number(b.lat) - Number(a.lat));
+  const dLng = rad(Number(b.lng) - Number(a.lng));
+  const v = Math.sin(dLat / 2) ** 2 + Math.cos(rad(Number(a.lat))) * Math.cos(rad(Number(b.lat))) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(v), Math.sqrt(1 - v));
+}
+
+function estimateEtaMinutes(distanceKm, averageSpeedKmh) {
+  const distance = Number(distanceKm);
+  const speed = Number(averageSpeedKmh);
+  if (!Number.isFinite(distance) || distance < 0 || !Number.isFinite(speed) || speed <= 0) return null;
+  return Math.ceil(distance / speed * 60);
+}
+
+function nextRecurringDate(dateValue, frequency) {
+  const d = new Date(String(dateValue).slice(0, 10) + 'T12:00:00');
+  if (Number.isNaN(d.getTime())) throw new Error('Fecha recurrente no válida');
+  if (frequency === 'SEMANAL') d.setDate(d.getDate() + 7);
+  else if (frequency === 'QUINCENAL') d.setDate(d.getDate() + 14);
+  else if (frequency === 'MENSUAL') {
+    const day = d.getDate();
+    const targetMonth = d.getMonth() + 1;
+    d.setDate(1);
+    d.setMonth(targetMonth);
+    const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    d.setDate(Math.min(day, lastDay));
+  } else throw new Error('Frecuencia no válida');
+  if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+module.exports = { isValidDate, isValidBlock, haversineKm, estimateEtaMinutes, nextRecurringDate };
