@@ -172,6 +172,7 @@ app.post('/pedidos', auth('cliente','admin'), wrap(async (req, res) => {
   if (!clienteExiste) return fail(res, 404, 'Cliente no encontrado');
   if (!Array.isArray(items) || !items.length) return fail(res, 400, 'Selecciona al menos un producto');
   if (!direccion?.trim()) return fail(res, 400, 'Ingresa la dirección de entrega');
+  if ((lat != null || lng != null) && !require('./src/services/rules').isInsidePeru(lat, lng)) return fail(res, 400, 'Solo se atienden pedidos con ubicación dentro de Perú');
   if (!id_distrito) return fail(res,400,'Selecciona un distrito dentro de la zona de cobertura');
   const [[zonaCobertura]] = await db.query('SELECT cobertura_activa FROM distrito WHERE id_distrito=?',[id_distrito]);
   if (!zonaCobertura || !zonaCobertura.cobertura_activa) return fail(res,400,'La dirección está fuera de la zona de cobertura');
@@ -424,6 +425,7 @@ app.post('/pedidos/:id/calificar', auth('cliente'), wrap(async (req, res) => {
 app.post('/ubicacion', auth('repartidor'), wrap(async (req, res) => {
   const { lat, lng } = req.body;
   if (typeof lat !== 'number' || typeof lng !== 'number') return fail(res, 400, 'Ubicación inválida');
+  if (!require('./src/services/rules').isInsidePeru(lat, lng)) return fail(res, 400, 'Tu ubicación está fuera de Perú y no se puede registrar');
   const rid = await idRepartidor(req.user.id);
   await db.query('INSERT INTO ubicacion_repartidor (id_repartidor,lat,lng) VALUES (?,?,?) ON DUPLICATE KEY UPDATE lat=VALUES(lat), lng=VALUES(lng)', [rid, lat, lng]);
   res.json({ ok: true });

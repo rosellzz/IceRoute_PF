@@ -17,6 +17,17 @@ function haversineKm(a, b) {
   return 6371 * 2 * Math.atan2(Math.sqrt(v), Math.sqrt(1 - v));
 }
 
+// Caja que encierra a Perú (aproximada): descarta Argentina, Chile sur, Brasil este, etc.
+const PERU_BOUNDS = { latMin: -18.4, latMax: -0.03, lngMin: -81.4, lngMax: -68.6 };
+
+function isInsidePeru(lat, lng) {
+  if (lat === null || lat === undefined || lat === '' || lng === null || lng === undefined || lng === '') return false;
+  const la = Number(lat);
+  const ln = Number(lng);
+  if (!Number.isFinite(la) || !Number.isFinite(ln)) return false;
+  return la >= PERU_BOUNDS.latMin && la <= PERU_BOUNDS.latMax && ln >= PERU_BOUNDS.lngMin && ln <= PERU_BOUNDS.lngMax;
+}
+
 function estimateEtaMinutes(distanceKm, averageSpeedKmh) {
   const distance = Number(distanceKm);
   const speed = Number(averageSpeedKmh);
@@ -41,4 +52,4 @@ function nextRecurringDate(dateValue, frequency) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-module.exports = { isValidDate, isValidBlock, haversineKm, estimateEtaMinutes, nextRecurringDate };
+module.exports = { isValidDate, isValidBlock, haversineKm, estimateEtaMinutes, nextRecurringDate, isInsidePeru };
