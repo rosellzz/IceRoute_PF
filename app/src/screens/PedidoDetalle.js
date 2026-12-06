@@ -1,12 +1,14 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, Alert, Linking, TouchableOpacity } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import MapView, { Marker } from 'react-native-maps';
+import MapView, { Marker, Polyline } from 'react-native-maps';
+import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { Badge, Btn, Chip, Field, Row, Section, Sheet, ErrorView } from '../components';
 import { C, soles, nroPedido, fechaCorta } from '../theme';
+import { dentroDePeru, obtenerRuta } from '../geo';
 
 export default function PedidoDetalle({ route }) {
   const { id } = route.params;
@@ -25,6 +27,9 @@ export default function PedidoDetalle({ route }) {
   const [t2, setT2] = useState('');
   const [formErr, setFormErr] = useState('');
   const [stars, setStars] = useState(0);
+  const [miPos, setMiPos] = useState(null);
+  const [trazo, setTrazo] = useState([]);
+  const mapaRef = useRef(null);
 
   const load = useCallback(async () => {
     try { setP(await api('/pedidos/' + id)); setError(''); } catch (e) { setError(e.message); }
@@ -35,6 +40,36 @@ export default function PedidoDetalle({ route }) {
     const t = setInterval(load, 8000);
     return () => clearInterval(t);
   }, [load]));
+
+  // Posición del repartidor desde su propio GPS (solo si está dentro de Perú)
+  useEffect(() => {
+    if (rol !== 'repartidor') return;
+    let vivo = true;
+    (async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted') return;
+        const pos = await Location.getCurrentPositionAsync({});
+        if (vivo && dentroDePeru(pos.coords.latitude, pos.coords.longitude)) setMiPos({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+      } catch {}
+    })();
+    return () => { vivo = false; };
+  }, [rol]);
+
+  // Ruta por calles desde el repartidor hasta el destino
+  const origenRuta = rol === 'repartidor' ? miPos : (p?.ubicacion ? { latitude: +p.ubicacion.lat, longitude: +p.ubicacion.lng } : null);
+  const rutaVisible = !!p?.lat && !!p?.lng && !!origenRuta && ['Asignado', 'En camino'].includes(p?.estado);
+  const claveRuta = rutaVisible ? [origenRuta.latitude.toFixed(4), origenRuta.longitude.toFixed(4), p.lat, p.lng].join('|') : '';
+  useEffect(() => {
+    if (!claveRuta) { setTrazo([]); return; }
+    let vivo = true;
+    obtenerRuta([origenRuta, { latitude: +p.lat, longitude: +p.lng }]).then((t) => {
+      if (!vivo) return;
+      setTrazo(t);
+      setTimeout(() => mapaRef.current?.fitToCoordinates(t, { edgePadding: { top: 40, right: 40, bottom: 40, left: 40 }, animated: true }), 300);
+    });
+    return () => { vivo = false; };
+  }, [claveRuta]);
 
   const cerrar = () => { setSheet(null); setT1(''); setT2(''); setFormErr(''); };
 
@@ -94,7 +129,8 @@ export default function PedidoDetalle({ route }) {
 
         {!!p.lat && !!p.lng && (
           <View style={{ height: 210, borderRadius: 14, overflow: 'hidden', marginBottom: 16 }}>
-            <MapView style={{ flex: 1 }} initialRegion={{ latitude: +p.lat, longitude: +p.lng, latitudeDelta: 0.02, longitudeDelta: 0.02 }}>
+            <MapView ref={mapaRef} style={{ flex: 1 }} initialRegion={{ latitude: +p.lat, longitude: +p.lng, latitudeDelta: 0.02, longitudeDelta: 0.02 }}>
+              {trazo.length > 1 && <Polyline coordinates={trazo} strokeColor={C.primary} strokeWidth={5} />}
               <Marker coordinate={{ latitude: +p.lat, longitude: +p.lng }} title="Destino" pinColor="green" />
               {p.ubicacion && <Marker coordinate={{ latitude: +p.ubicacion.lat, longitude: +p.ubicacion.lng }} title="Repartidor" pinColor={C.primary} />}
             </MapView>

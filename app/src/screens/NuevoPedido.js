@@ -7,6 +7,7 @@ import { api } from '../api';
 import { useAuth } from '../auth';
 import { Btn, Chip, Field, ErrorView } from '../components';
 import { C, soles } from '../theme';
+import { dentroDePeru } from '../geo';
 
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const pad = (n) => String(n).padStart(2, '0');
@@ -55,6 +56,10 @@ export default function NuevoPedido({ navigation }) {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') return Alert.alert('Permiso necesario', 'Activa el permiso de ubicación o escribe tu dirección manualmente.');
       const pos = await Location.getCurrentPositionAsync({});
+      if (!dentroDePeru(pos.coords.latitude, pos.coords.longitude)) {
+        setCoords(null);
+        return Alert.alert('Ubicación fuera de Perú', 'Solo atendemos pedidos dentro de Perú. Escribe tu dirección y elige tu distrito manualmente.');
+      }
       setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
     } catch { Alert.alert('Ubicación', 'No pudimos obtener tu ubicación. Intenta de nuevo.'); }
   };

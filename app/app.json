@@ -1,41 +1,44 @@
 {
-  "expo": {
-    "name": "IceRoute",
-    "slug": "iceroute",
-    "version": "1.0.0",
-    "orientation": "portrait",
-    "userInterfaceStyle": "light",
-    "android": {
-      "package": "com.grupo4.iceroute",
-      "versionCode": 1,
-      "permissions": [
-        "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION",
-        "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.ACCESS_FINE_LOCATION"
-      ],
-      "config": {
-        "googleMaps": {
-          "apiKey": "AIzaSyDJW3TL_PCLLGdziiUzqcbrM5xSlp6KaGw"
-        }
-      }
-    },
-    "plugins": [
-      "expo-location",
-      [
-        "expo-build-properties",
-        {
-          "android": {
-            "usesCleartextTraffic": true
-          }
-        }
-      ],
-      "expo-font"
-    ],
-    "extra": {
-      "eas": {
-        "projectId": "10341d84-338e-4f60-9334-a7b15226d18b"
-      }
-    }
-  }
+    "expo":  {
+                 "name":  "IceRoute",
+                 "slug":  "iceroute",
+                 "version":  "1.0.0",
+                 "orientation":  "portrait",
+                 "userInterfaceStyle":  "light",
+                 "android":  {
+                                 "package":  "com.grupo4.iceroute",
+                                 "versionCode":  1,
+                                 "permissions":  [
+                                                     "ACCESS_COARSE_LOCATION",
+                                                     "ACCESS_FINE_LOCATION",
+                                                     "android.permission.ACCESS_COARSE_LOCATION",
+                                                     "android.permission.ACCESS_FINE_LOCATION"
+                                                 ],
+                                 "config":  {
+                                                "googleMaps":  {
+                                                                   "apiKey":  "AIzaSyDJW3TL_PCLLGdziiUzqcbrM5xSlp6KaGw"
+                                                               }
+                                            }
+                             },
+                 "plugins":  [
+                                 "expo-location",
+                                 [
+                                     "expo-build-properties",
+                                     {
+                                         "android":  {
+                                                         "usesCleartextTraffic":  true,
+                                                         "enableMinifyInReleaseBuilds":  false,
+                                                         "enableShrinkResourcesInReleaseBuilds":  false
+                                                     }
+                                     }
+                                 ],
+                                 "expo-font"
+                             ],
+                 "extra":  {
+                               "eas":  {
+                                           "projectId":  "a957edf1-6f8b-476f-b725-355f36805a4a"
+                                       }
+                           },
+                 "owner":  "deaconzz"
+             }
 }
