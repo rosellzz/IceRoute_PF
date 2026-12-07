@@ -32,8 +32,9 @@ export async function tomarFotoEntrega() {
     let out = await reducir(a.uri, a.width > 800 ? 800 : 0, 0.5);
     if (out.base64.length > LIMITE_B64) out = await reducir(a.uri, 600, 0.3);
     return { uri: out.uri, base64: out.base64 };
-  } catch {
-    Alert.alert('No se pudo procesar la foto', 'Vuelve a tomarla.');
+  } catch (e) {
+    console.warn('Error al procesar la foto de entrega:', e);
+    Alert.alert('No se pudo procesar la foto', 'Vuelve a tomarla.\n\nDetalle técnico: ' + (e?.message || String(e)));
     return null;
   }
 }

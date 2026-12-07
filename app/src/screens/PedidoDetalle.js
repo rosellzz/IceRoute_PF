@@ -32,6 +32,7 @@ export default function PedidoDetalle({ route }) {
   const [trazo, setTrazo] = useState([]);
   const mapaRef = useRef(null);
   const [foto, setFoto] = useState(null);         // foto recién tomada por el repartidor { uri, base64 }
+  const [fotoErr, setFotoErr] = useState('');
   const [fotoGuardada, setFotoGuardada] = useState(null); // foto de la entrega ya confirmada (base64)
 
   const load = useCallback(async () => {
@@ -82,19 +83,21 @@ export default function PedidoDetalle({ route }) {
     return () => { vivo = false; };
   }, [id, p?.estado]);
 
-  const cerrar = () => { setSheet(null); setT1(''); setT2(''); setFormErr(''); setFoto(null); };
+  const cerrar = () => { setSheet(null); setT1(''); setT2(''); setFormErr(''); setFotoErr(''); setFoto(null); };
 
-  // Al tocar "Confirmar entrega" se abre primero la cámara; con la foto lista aparece el formulario
-  const confirmarConFoto = async () => {
-    const f = await tomarFotoEntrega();
-    if (f) { setFoto(f); setFormErr(''); setSheet('entregar'); }
-  };
-  const repetirFoto = async () => {
-    setSheet(null);
+  // "Confirmar entrega" abre el formulario (receptor, observación y foto).
+  // La foto es un paso dentro del formulario: si la cámara falla, el repartidor no pierde lo que escribió.
+  const tomarFoto = async () => {
+    setSheet(null); // no se limpia t1/t2: se conserva lo escrito
     await new Promise((r) => setTimeout(r, 400)); // deja cerrar el formulario antes de abrir la cámara
     const f = await tomarFotoEntrega();
-    if (f) setFoto(f);
+    if (f) { setFoto(f); setFotoErr(''); }
     setSheet('entregar');
+  };
+  const confirmarEntrega = () => {
+    if (!t1.trim()) { setFormErr('Escribe el nombre de quien recibe*'); return; }
+    if (!foto) { setFormErr(''); setFotoErr('Toma la foto de la entrega para confirmar*'); return; }
+    ejecutar(() => api(`/pedidos/${id}/entregar`, 'PUT', { receptor: t1, observacion: t2, foto: foto.base64 }), 'Entrega confirmada');
   };
 
   const ejecutar = async (fn, ok) => {
@@ -246,7 +249,7 @@ export default function PedidoDetalle({ route }) {
         )}
         {rol === 'repartidor' && e === 'En camino' && (
           <>
-            <Btn title="Confirmar entrega" variant="ok" icon="checkmark-circle" onPress={confirmarConFoto} style={{ marginBottom: 10 }} />
+            <Btn title="Confirmar entrega" variant="ok" icon="checkmark-circle" onPress={() => { setFormErr(''); setFotoErr(''); setSheet('entregar'); }} style={{ marginBottom: 10 }} />
             <Btn title="No se pudo entregar" variant="outline" onPress={() => setSheet('incidencia')} />
           </>
         )}
@@ -283,12 +286,12 @@ export default function PedidoDetalle({ route }) {
       </Sheet>
 
       <Sheet visible={sheet === 'entregar'} onClose={cerrar} title="Confirmar entrega">
-        {!!foto && <Image source={{ uri: foto.uri }} style={{ width: '100%', height: 200, borderRadius: 12, marginBottom: 8 }} resizeMode="cover" />}
-        <Btn title="Volver a tomar la foto" variant="outline" icon="camera" onPress={repetirFoto} style={{ marginBottom: 12 }} />
         <Field label="¿Quién recibió el pedido?" value={t1} onChangeText={setT1} error={formErr} placeholder="Nombre del receptor" />
         <Field label="Observación (opcional)" value={t2} onChangeText={setT2} placeholder="Recepción conforme" />
-        <Btn title="Confirmar entrega" variant="ok" loading={busy} disabled={!foto}
-          onPress={() => t1.trim() ? ejecutar(() => api(`/pedidos/${id}/entregar`, 'PUT', { receptor: t1, observacion: t2, foto: foto.base64 }), 'Entrega confirmada') : setFormErr('Escribe el nombre de quien recibe*')} />
+        {!!foto && <Image source={{ uri: foto.uri }} style={{ width: '100%', height: 200, borderRadius: 12, marginBottom: 8 }} resizeMode="cover" />}
+        <Btn title={foto ? 'Volver a tomar la foto' : 'Tomar foto de la entrega'} variant="outline" icon="camera" onPress={tomarFoto} style={{ marginBottom: fotoErr ? 4 : 12 }} />
+        {!!fotoErr && <Text style={{ color: C.error, marginBottom: 12 }}>{fotoErr}</Text>}
+        <Btn title="Confirmar entrega" variant="ok" loading={busy} onPress={confirmarEntrega} />
       </Sheet>
 
       <Sheet visible={sheet === 'incidencia'} onClose={cerrar} title="Entrega no realizada">

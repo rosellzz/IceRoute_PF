@@ -35,7 +35,8 @@ export default function Mapa({ navigation }) {
 
   const load = useCallback(async () => {
     try {
-      const [lista, r] = await Promise.all([api('/pedidos?vista=activos'), esAdmin ? api('/repartidores') : null]);
+      // Si falla la posición de los repartidores, el mapa igual muestra los pedidos
+      const [lista, r] = await Promise.all([api('/pedidos?vista=activos'), esAdmin ? api('/repartidores').catch(() => null) : null]);
       setPedidos(lista.filter((p) => p.lat && p.lng));
       if (r) setReps(r);
       setError('');

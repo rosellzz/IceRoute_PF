@@ -377,7 +377,7 @@ app.put('/pedidos/:id/entregar', auth('repartidor'), wrap(async (req, res) => {
   const receptor = (req.body.receptor || '').trim();
   if (!receptor) return fail(res, 400, 'Escribe el nombre de quien recibe el pedido');
   const foto = req.body.foto;
-  if (!foto) return fail(res, 400, 'Toma la foto del cliente con el pedido para confirmar la entrega');
+  if (!foto) return fail(res, 400, 'Toma la foto de la entrega para confirmar');
   if (!require('./src/services/rules').isValidDeliveryPhoto(foto)) return fail(res, 400, 'La foto no es válida o es demasiado pesada. Vuelve a tomarla');
   const [[p]] = await db.query('SELECT * FROM pedido WHERE id_pedido=?', [id]);
   if (!p || p.id_repartidor !== rid) return fail(res, 403, 'Este pedido no está asignado a ti');
@@ -454,12 +454,13 @@ app.get('/repartidores', auth('admin'), wrap(async (_, res) => {
   const [rows] = await db.query(
     `SELECT r.id_repartidor, u.nombres, u.telefono, r.disponible,
             (SELECT COUNT(*) FROM pedido p WHERE p.id_repartidor=r.id_repartidor AND p.estado_pedido IN ('Asignado','En camino')) AS activos,
+            (SELECT COUNT(*) FROM pedido p2 WHERE p2.id_repartidor=r.id_repartidor AND p2.estado_pedido='En camino') AS en_camino,
             ub.lat, ub.lng, TIMESTAMPDIFF(SECOND, ub.actualizado, NOW()) AS hace_seg
      FROM repartidor r JOIN usuario u ON u.id_usuario=r.id_usuario
      LEFT JOIN ubicacion_repartidor ub ON ub.id_repartidor=r.id_repartidor
-          AND EXISTS (SELECT 1 FROM pedido p2 WHERE p2.id_repartidor=r.id_repartidor AND p2.estado_pedido='En camino')
      WHERE u.activo=1 ORDER BY u.nombres`);
-  res.json(rows);
+  // La posición solo se comparte mientras el repartidor tiene una entrega "En camino"
+  res.json(rows.map(({ en_camino, ...r }) => en_camino > 0 ? r : { ...r, lat: null, lng: null, hace_seg: null }));
 }));
 
 app.get('/resumen', auth('admin'), wrap(async (_, res) => {
