@@ -242,7 +242,7 @@ app.get('/pedidos', auth(), wrap(async (req, res) => {
   }
   const [rows] = await db.query(
     `SELECT p.id_pedido, p.estado_pedido AS estado, p.direccion_entrega, p.fecha_entrega, p.hora_entrega, p.total,
-            p.lat, p.lng, u.nombres AS cliente, ur.nombres AS repartidor, dr.secuencia
+            p.lat, p.lng, p.id_repartidor, u.nombres AS cliente, ur.nombres AS repartidor, dr.secuencia
      FROM pedido p JOIN cliente c ON c.id_cliente=p.id_cliente JOIN usuario u ON u.id_usuario=c.id_usuario
      LEFT JOIN repartidor r ON r.id_repartidor=p.id_repartidor LEFT JOIN usuario ur ON ur.id_usuario=r.id_usuario
      LEFT JOIN detalle_ruta dr ON dr.id_pedido=p.id_pedido
@@ -276,6 +276,18 @@ app.get('/pedidos/:id', auth(), wrap(async (req, res) => {
   delete p.password;
   if (req.user.rol === 'cliente') delete p.cliente_telefono;
   res.json({ ...p, estado: p.estado_pedido, items, ubicacion: ubicacion || null, eta_minutos });
+}));
+
+// Foto de confirmación de entrega (se pide aparte para no cargarla en cada actualización del detalle)
+app.get('/pedidos/:id/foto', auth(), wrap(async (req, res) => {
+  const id = +req.params.id;
+  const [[p]] = await db.query('SELECT id_cliente, id_repartidor FROM pedido WHERE id_pedido=?', [id]);
+  if (!p) return fail(res, 404, 'Pedido no encontrado');
+  if (req.user.rol === 'cliente' && p.id_cliente !== (await idCliente(req.user.id))) return fail(res, 403, 'Este pedido no te pertenece');
+  if (req.user.rol === 'repartidor' && p.id_repartidor !== (await idRepartidor(req.user.id))) return fail(res, 403, 'Este pedido no está asignado a ti');
+  const [[f]] = await db.query('SELECT imagen, fecha_hora FROM entrega_foto WHERE id_pedido=?', [id]);
+  if (!f) return fail(res, 404, 'Este pedido no tiene foto de entrega');
+  res.json({ foto: f.imagen, fecha_hora: f.fecha_hora });
 }));
 
 app.put('/pedidos/:id/cancelar', auth('cliente', 'admin'), wrap(async (req, res) => {
@@ -364,6 +376,9 @@ app.put('/pedidos/:id/entregar', auth('repartidor'), wrap(async (req, res) => {
   const id = +req.params.id; const rid = await idRepartidor(req.user.id);
   const receptor = (req.body.receptor || '').trim();
   if (!receptor) return fail(res, 400, 'Escribe el nombre de quien recibe el pedido');
+  const foto = req.body.foto;
+  if (!foto) return fail(res, 400, 'Toma la foto del cliente con el pedido para confirmar la entrega');
+  if (!require('./src/services/rules').isValidDeliveryPhoto(foto)) return fail(res, 400, 'La foto no es válida o es demasiado pesada. Vuelve a tomarla');
   const [[p]] = await db.query('SELECT * FROM pedido WHERE id_pedido=?', [id]);
   if (!p || p.id_repartidor !== rid) return fail(res, 403, 'Este pedido no está asignado a ti');
   if (p.estado_pedido === 'Entregado') return fail(res, 409, 'Esta entrega ya fue confirmada');
@@ -374,6 +389,7 @@ app.put('/pedidos/:id/entregar', auth('repartidor'), wrap(async (req, res) => {
     await conn.query("UPDATE pedido SET estado_pedido='Entregado' WHERE id_pedido=?", [id]);
     await conn.query('INSERT INTO entrega (fecha_hora_entrega,receptor,observacion,id_pedido,id_estado) VALUES (NOW(),?,?,?,1)',
       [receptor, (req.body.observacion || '').trim() || null, id]);
+    await conn.query('INSERT INTO entrega_foto (id_pedido, imagen) VALUES (?,?)', [id, foto]);
     const idf = 'F001-' + String(id).padStart(8, '0');
     await conn.query("INSERT INTO factura (id_factura,fecha_emision,estado,id_cliente,id_pedido) VALUES (?,CURDATE(),'Emitida',?,?)", [idf, p.id_cliente, id]);
     await conn.query(
@@ -437,8 +453,12 @@ app.post('/ubicacion', auth('repartidor'), wrap(async (req, res) => {
 app.get('/repartidores', auth('admin'), wrap(async (_, res) => {
   const [rows] = await db.query(
     `SELECT r.id_repartidor, u.nombres, u.telefono, r.disponible,
-            (SELECT COUNT(*) FROM pedido p WHERE p.id_repartidor=r.id_repartidor AND p.estado_pedido IN ('Asignado','En camino')) AS activos
-     FROM repartidor r JOIN usuario u ON u.id_usuario=r.id_usuario WHERE u.activo=1 ORDER BY u.nombres`);
+            (SELECT COUNT(*) FROM pedido p WHERE p.id_repartidor=r.id_repartidor AND p.estado_pedido IN ('Asignado','En camino')) AS activos,
+            ub.lat, ub.lng, TIMESTAMPDIFF(SECOND, ub.actualizado, NOW()) AS hace_seg
+     FROM repartidor r JOIN usuario u ON u.id_usuario=r.id_usuario
+     LEFT JOIN ubicacion_repartidor ub ON ub.id_repartidor=r.id_repartidor
+          AND EXISTS (SELECT 1 FROM pedido p2 WHERE p2.id_repartidor=r.id_repartidor AND p2.estado_pedido='En camino')
+     WHERE u.activo=1 ORDER BY u.nombres`);
   res.json(rows);
 }));
 

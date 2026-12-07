@@ -52,4 +52,11 @@ function nextRecurringDate(dateValue, frequency) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-module.exports = { isValidDate, isValidBlock, haversineKm, estimateEtaMinutes, nextRecurringDate, isInsidePeru };
+// Foto de confirmación de entrega: JPEG en base64 (la app la reduce antes de enviarla)
+const MAX_FOTO_B64 = 900000;
+function isValidDeliveryPhoto(b64) {
+  return typeof b64 === 'string' && b64.length > 100 && b64.length <= MAX_FOTO_B64
+    && b64.startsWith('/9j/') && /^[A-Za-z0-9+/]+={0,2}$/.test(b64);
+}
+
+module.exports = { isValidDate, isValidBlock, haversineKm, estimateEtaMinutes, nextRecurringDate, isInsidePeru, isValidDeliveryPhoto };

@@ -22,6 +22,7 @@
                              },
                  "plugins":  [
                                  "expo-location",
+                                 [ "expo-image-picker", { "cameraPermission": "IceRoute usa la cámara para registrar la foto de entrega", "microphonePermission": false } ],
                                  [
                                      "expo-build-properties",
                                      {

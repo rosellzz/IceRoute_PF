@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, ScrollView, Alert, Linking, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, Alert, Linking, TouchableOpacity, Image } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import * as Location from 'expo-location';
@@ -9,6 +9,7 @@ import { useAuth } from '../auth';
 import { Badge, Btn, Chip, Field, Row, Section, Sheet, ErrorView } from '../components';
 import { C, soles, nroPedido, fechaCorta } from '../theme';
 import { dentroDePeru, obtenerRuta } from '../geo';
+import { tomarFotoEntrega } from '../foto';
 
 export default function PedidoDetalle({ route }) {
   const { id } = route.params;
@@ -30,6 +31,8 @@ export default function PedidoDetalle({ route }) {
   const [miPos, setMiPos] = useState(null);
   const [trazo, setTrazo] = useState([]);
   const mapaRef = useRef(null);
+  const [foto, setFoto] = useState(null);         // foto recién tomada por el repartidor { uri, base64 }
+  const [fotoGuardada, setFotoGuardada] = useState(null); // foto de la entrega ya confirmada (base64)
 
   const load = useCallback(async () => {
     try { setP(await api('/pedidos/' + id)); setError(''); } catch (e) { setError(e.message); }
@@ -71,7 +74,28 @@ export default function PedidoDetalle({ route }) {
     return () => { vivo = false; };
   }, [claveRuta]);
 
-  const cerrar = () => { setSheet(null); setT1(''); setT2(''); setFormErr(''); };
+  // Foto de la entrega confirmada (se pide aparte, una sola vez)
+  useEffect(() => {
+    if (p?.estado !== 'Entregado') { setFotoGuardada(null); return; }
+    let vivo = true;
+    api(`/pedidos/${id}/foto`).then((d) => { if (vivo) setFotoGuardada(d.foto); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [id, p?.estado]);
+
+  const cerrar = () => { setSheet(null); setT1(''); setT2(''); setFormErr(''); setFoto(null); };
+
+  // Al tocar "Confirmar entrega" se abre primero la cámara; con la foto lista aparece el formulario
+  const confirmarConFoto = async () => {
+    const f = await tomarFotoEntrega();
+    if (f) { setFoto(f); setFormErr(''); setSheet('entregar'); }
+  };
+  const repetirFoto = async () => {
+    setSheet(null);
+    await new Promise((r) => setTimeout(r, 400)); // deja cerrar el formulario antes de abrir la cámara
+    const f = await tomarFotoEntrega();
+    if (f) setFoto(f);
+    setSheet('entregar');
+  };
 
   const ejecutar = async (fn, ok) => {
     setBusy(true);
@@ -180,6 +204,12 @@ export default function PedidoDetalle({ route }) {
             {e === 'Entregado' && <Row label="Fecha y hora" value={p.fecha_hora_entrega} />}
             {!!p.obs_entrega && <Row label="Observación" value={p.obs_entrega} />}
             {!!p.id_factura && <Row label="Comprobante" value={p.id_factura} />}
+            {e === 'Entregado' && !!fotoGuardada && (
+              <View style={{ marginTop: 10 }}>
+                <Text style={{ color: C.muted, marginBottom: 6 }}>Foto de la entrega</Text>
+                <Image source={{ uri: 'data:image/jpeg;base64,' + fotoGuardada }} style={{ width: '100%', height: 260, borderRadius: 12, backgroundColor: C.card }} resizeMode="cover" />
+              </View>
+            )}
           </Section>
         )}
 
@@ -216,7 +246,7 @@ export default function PedidoDetalle({ route }) {
         )}
         {rol === 'repartidor' && e === 'En camino' && (
           <>
-            <Btn title="Confirmar entrega" variant="ok" icon="checkmark-circle" onPress={() => setSheet('entregar')} style={{ marginBottom: 10 }} />
+            <Btn title="Confirmar entrega" variant="ok" icon="checkmark-circle" onPress={confirmarConFoto} style={{ marginBottom: 10 }} />
             <Btn title="No se pudo entregar" variant="outline" onPress={() => setSheet('incidencia')} />
           </>
         )}
@@ -253,10 +283,12 @@ export default function PedidoDetalle({ route }) {
       </Sheet>
 
       <Sheet visible={sheet === 'entregar'} onClose={cerrar} title="Confirmar entrega">
+        {!!foto && <Image source={{ uri: foto.uri }} style={{ width: '100%', height: 200, borderRadius: 12, marginBottom: 8 }} resizeMode="cover" />}
+        <Btn title="Volver a tomar la foto" variant="outline" icon="camera" onPress={repetirFoto} style={{ marginBottom: 12 }} />
         <Field label="¿Quién recibió el pedido?" value={t1} onChangeText={setT1} error={formErr} placeholder="Nombre del receptor" />
         <Field label="Observación (opcional)" value={t2} onChangeText={setT2} placeholder="Recepción conforme" />
-        <Btn title="Confirmar entrega" variant="ok" loading={busy}
-          onPress={() => t1.trim() ? ejecutar(() => api(`/pedidos/${id}/entregar`, 'PUT', { receptor: t1, observacion: t2 }), 'Entrega confirmada') : setFormErr('Escribe el nombre de quien recibe*')} />
+        <Btn title="Confirmar entrega" variant="ok" loading={busy} disabled={!foto}
+          onPress={() => t1.trim() ? ejecutar(() => api(`/pedidos/${id}/entregar`, 'PUT', { receptor: t1, observacion: t2, foto: foto.base64 }), 'Entrega confirmada') : setFormErr('Escribe el nombre de quien recibe*')} />
       </Sheet>
 
       <Sheet visible={sheet === 'incidencia'} onClose={cerrar} title="Entrega no realizada">
